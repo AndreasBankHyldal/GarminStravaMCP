@@ -127,8 +127,10 @@ Clients can also revoke their own issued tokens using `POST /revoke`.
 Discovery, registration, authorization, token and revocation endpoints are served at
 the issuer origin. Keep them accessible through the proxy, not just `/mcp`.
 OAuth state is stored in `oauth.json` under the configured state directory; keep it persistent
-and do not publish or commit it. Access tokens expire after 15 minutes. Refresh tokens
-rotate on every use and expire 30 days after login, when you must connect again.
+and do not publish or commit it. Access tokens expire after 15 minutes. Each successful refresh
+rotates the refresh token and starts a new 30-day window. You only need to sign in again if
+30 days pass without a successful refresh or the connection is revoked. An already expired
+refresh token cannot be renewed.
 Treat all access tokens as passwords. Leave women's-health tools disabled over HTTP
 unless explicitly needed.
 

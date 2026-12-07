@@ -448,6 +448,26 @@ test("rotating refresh tokens detect replay and revoke the entire family", async
   assert.equal((await f.refresh(client, next.refresh_token)).status, 400);
 });
 
+test("refresh extends the session beyond 30 days from login but expires after 30 idle days", async (t) => {
+  const day = 86_400_000;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = await fixture(t);
+  const client = await f.register();
+  const original = await f.grant(client);
+
+  t.mock.timers.tick(29 * day);
+  const first = await f.refresh(client, original.refresh_token);
+  assert.equal(first.status, 200, first.text);
+  t.mock.timers.tick(2 * day);
+  const second = await f.refresh(client, parsed(first).refresh_token);
+  assert.equal(second.status, 200, second.text);
+
+  t.mock.timers.tick(30 * day);
+  const expired = await f.refresh(client, parsed(second).refresh_token);
+  assert.equal(expired.status, 400);
+  assert.equal(parsed(expired).error, "invalid_grant");
+});
+
 test("refresh permits the fixed MCP scope and rejects escalation without consuming the token", async (t) => {
   const f = await fixture(t);
   const client = await f.register();
