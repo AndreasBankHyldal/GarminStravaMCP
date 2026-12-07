@@ -57,7 +57,7 @@ interface Transaction {
 const MINUTE = 60_000;
 const CODE_LIFETIME = 5 * MINUTE;
 const ACCESS_LIFETIME = 15 * MINUTE;
-const REFRESH_LIFETIME = 30 * 24 * 60 * MINUTE;
+const REFRESH_IDLE_LIFETIME = 30 * 24 * 60 * MINUTE;
 const DEFAULT_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const OPAQUE = /^[A-Za-z0-9_-]{43}$/;
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -348,12 +348,13 @@ export function createOAuthProvider(
     });
   }
 
-  function issue(store: Store, grant: Grant): Record<string, unknown> {
+  function issue(store: Store, grant: Omit<Grant, "expiresAt">): Record<string, unknown> {
     ensureGrantCapacity(store, 2);
+    const now = Date.now();
     const access = random();
     const refresh = random();
-    store.access[hashToken(access)] = { ...grant, expiresAt: Date.now() + ACCESS_LIFETIME };
-    store.refresh[hashToken(refresh)] = { ...grant };
+    store.access[hashToken(access)] = { ...grant, expiresAt: now + ACCESS_LIFETIME };
+    store.refresh[hashToken(refresh)] = { ...grant, expiresAt: now + REFRESH_IDLE_LIFETIME };
     return { access_token: access, token_type: "Bearer", expires_in: ACCESS_LIFETIME / 1000, refresh_token: refresh, scope: "mcp" };
   }
 
@@ -541,7 +542,7 @@ export function createOAuthProvider(
           code.used = true;
           if (!resolveGrant(code.userId, code.credentialHash)) { removeFamily(store, code.family); return null; }
           return issue(store, { userId: code.userId, credentialHash: code.credentialHash, clientId,
-            family: code.family, expiresAt: Date.now() + REFRESH_LIFETIME });
+            family: code.family });
         }
         if (input.code !== undefined || input.redirect_uri !== undefined || input.code_verifier !== undefined ||
             typeof input.refresh_token !== "string" || !OPAQUE.test(input.refresh_token)) return null;
@@ -551,7 +552,7 @@ export function createOAuthProvider(
         refresh.used = true;
         if (!resolveGrant(refresh.userId, refresh.credentialHash)) { removeFamily(store, refresh.family); return null; }
         return issue(store, { userId: refresh.userId, credentialHash: refresh.credentialHash, clientId,
-          family: refresh.family, expiresAt: refresh.expiresAt });
+          family: refresh.family });
       });
       if (!result) error(res, 400, "invalid_grant", true);
       else json(res, 200, result, true);
